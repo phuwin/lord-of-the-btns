@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -30,16 +31,17 @@ class MainActivity : Activity(), Remote.View {
 
     private var askedPermission = false
 
-    private lateinit var countPill: TextView
+    private val sky = SkyDrawable()
+    private lateinit var root: FrameLayout
+    private lateinit var status: TextView
+    private lateinit var tower: TowerLayout
+    private lateinit var ridges: LinearLayout
     private lateinit var problemCard: LinearLayout
     private lateinit var problemText: TextView
     private lateinit var problemAction: TextView
     private lateinit var recordButton: FrameLayout
     private lateinit var eye: EyeView
     private lateinit var ring: RingView
-    private lateinit var hintCard: TextView
-    private lateinit var listTitle: TextView
-    private lateinit var list: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +65,9 @@ class MainActivity : Activity(), Remote.View {
 
     override fun onDestroy() {
         // A new screen for a setting change keeps the remote. Only a real exit stops it.
-        if (isFinishing) Remote.stop()
+        // Android can close an old screen some seconds after the user opens the app again.
+        // Then a new screen uses the remote, and it must stay on.
+        if (isFinishing && Remote.view == null) Remote.stop()
         super.onDestroy()
     }
 
@@ -131,7 +135,12 @@ class MainActivity : Activity(), Remote.View {
     }
 
     private fun pressAll() {
-        if (!Remote.pressAll()) return
+        if (!Remote.pressAll()) {
+            // The remote is off but the ring looks ready. Start the remote and show the true status.
+            tryStart()
+            render()
+            return
+        }
         recordButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         render()
     }
@@ -139,109 +148,138 @@ class MainActivity : Activity(), Remote.View {
     // ---- Screen ----
 
     private fun buildScreen(): View {
-        val root = LinearLayout(this).apply {
+        // Header: the app name and one status line.
+        val title = titleLine("Lord of the Buttons", 40, GOLD).apply { includeFontPadding = false }
+        status = text("", 17f, TEXT, bold = true).apply { gravity = Gravity.END }
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), 0)
+            setPadding(dp(20), dp(8), dp(20), dp(36))
+            addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(status)
         }
-
-        // Header: app name.
-        root.addView(titleLine("Lord of the Buttons", 32, GOLD), LinearLayout.LayoutParams(MATCH, WRAP))
-        root.addView(titleLine("One button to rule them all", 18, GOLD_DIM), LinearLayout.LayoutParams(MATCH, WRAP))
 
         // Problem card: shows a start problem and one button that corrects it.
         problemCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(PROBLEM_CARD, 16)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setBackgroundColor(PROBLEM_CARD)
+            setPadding(dp(20), dp(14), dp(20), dp(14))
             visibility = View.GONE
         }
         problemText = text("", 15f, TEXT)
         problemAction = pill("", RED_SOFT)
         problemCard.addView(problemText)
         problemCard.addView(problemAction, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
-        root.addView(problemCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
 
-        // Record button: gold ring around an eye of fire.
+        // Record button: gold ring around an eye of fire, on top of the tower.
         eye = EyeView(this)
-        ring = RingView(this, dp(24).toFloat())
+        ring = RingView(this)
         recordButton = FrameLayout(this).apply {
-            contentDescription = "Record"
             setOnClickListener { pressAll() }
             addView(ring, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(eye, FrameLayout.LayoutParams(dp(CORE_DP), dp(CORE_DP), Gravity.CENTER))
+            addView(eye, FrameLayout.LayoutParams(MATCH, MATCH))
         }
-        root.addView(
-            recordButton,
-            LinearLayout.LayoutParams(dp(RING_DP), dp(RING_DP)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(48)
-            },
-        )
+        tower = TowerLayout(this, recordButton).apply { minimumHeight = dp(230) }
 
-        // Camera phones.
-        // List title on the left, connection count next to it.
-        listTitle = text("Nazguls", 18f, GOLD_DIM).apply { typeface = resources.getFont(R.font.ringbearer) }
-        countPill = text("", 13f, MUTED, bold = true).apply {
-            background = shape(CARD, 100)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-        }
-        val listHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(listTitle)
-            addView(countPill, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(12) })
-        }
-        hintCard = text("", 15f, TEXT).apply {
-            background = shape(CARD, 16)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setLineSpacing(dp(4).toFloat(), 1f)
-        }
-        list = LinearLayout(this).apply {
+        // Camera phones, on one ridge or more.
+        ridges = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val scene = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, dp(20))
+            // The tower stands behind the first ridge, so it draws below its own view.
+            clipChildren = false
+            addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(problemCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
+            addView(tower, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(ridges, LinearLayout.LayoutParams(MATCH, WRAP))
         }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(hintCard)
-            addView(list)
+        // The scene fills the screen. It scrolls only when the phones need more space.
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            addView(scene, FrameLayout.LayoutParams(MATCH, WRAP))
         }
-        root.addView(listHeader, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(32); bottomMargin = dp(10) })
-        root.addView(
-            ScrollView(this).apply {
-                isVerticalScrollBarEnabled = false
-                addView(content)
-            },
-            LinearLayout.LayoutParams(MATCH, 0, 1f),
-        )
         // fitsSystemWindows replaces the padding of its view, so a wrapper takes the system bars.
         return FrameLayout(this).apply {
             fitsSystemWindows = true
-            setBackgroundColor(BACKGROUND)
-            addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+            background = sky
+            addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+            // The sky ends a little below the first ridge line, so no gap shows between the rocks.
+            ridges.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> paintSky() }
+            scroll.setOnScrollChangeListener { _, _, _, _, _ -> paintSky() }
+            root = this
         }
     }
 
-    private fun render() {
-        val all = Remote.phones.all()
-        val targets = Remote.phones.targets()
-        val canPress = Remote.running && targets.isNotEmpty()
+    private fun paintSky() {
+        val colors = rocks()
+        val scroll = root.getChildAt(0)
+        sky.show((scroll.top - scroll.scrollY + ridges.top + groundPx() * 1.1f), Remote.recording, colors.last())
+    }
 
-        countPill.text = if (all.isEmpty()) "No phones" else "${targets.size}/${all.size} connected"
-        countPill.setTextColor(
-            when {
-                all.isEmpty() || targets.isEmpty() -> MUTED
-                targets.size == all.size -> GREEN
-                else -> AMBER
-            }
-        )
+    private fun render() {
+        val shown = shownPhones()
+        val ready = shown.size
+        val canPress = Remote.running && ready > 0
+        val recording = Remote.recording
+
+        // The tagline takes the light of the sky. The warning is white, because the user must read it.
+        val lost = Remote.phones.all().isNotEmpty() && ready == 0
+        status.text = if (lost) "No phone is connected" else "One button to rule them all"
+        status.setTextColor(if (lost) TEXT else if (recording) SKY_ORANGE else SKY_GREEN)
 
         recordButton.isEnabled = canPress
-        recordButton.alpha = if (canPress) 1f else 0.3f
-        eye.recording = Remote.recording
-        ring.recording = Remote.recording
+        recordButton.alpha = if (canPress) 1f else 0.4f
+        recordButton.contentDescription = if (recording) "Stop recording" else "Start recording"
+        eye.recording = recording
+        ring.recording = recording
+        tower.recording = recording
+        tower.footPx = groundPx() * 1.1f
 
-        hintCard.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
-        hintCard.text = if (!Remote.advertising) {
+        ridges.removeAllViews()
+        if (shown.isEmpty()) {
+            ridges.addView(hint(), LinearLayout.LayoutParams(MATCH, WRAP))
+        } else {
+            val colors = rocks()
+            shown.chunked(columns(ready)).forEachIndexed { line, phones ->
+                val behind = if (line == 0) Color.TRANSPARENT else colors[line - 1]
+                ridges.addView(ridge(phones, line, behind, colors[line]), LinearLayout.LayoutParams(MATCH, WRAP))
+            }
+        }
+        paintSky()
+    }
+
+    /** Only the phones with a connection. The index is the place in the full list, so a phone keeps its title. */
+    private fun shownPhones(): List<IndexedValue<Phone>> = Remote.phones.all().withIndex().filter { it.value.connected }
+
+    /** Four phones stand two by two. All other groups stand in lines of three. */
+    private fun columns(count: Int) = if (count == 4) 2 else 3
+
+    /** One color for each ridge. The ridge farthest back is the first and has the most light. */
+    private fun rocks(): List<Int> {
+        val count = shownPhones().size
+        val lines = if (count == 0) 1 else (count + columns(count) - 1) / columns(count)
+        val far = if (Remote.recording) ROCK_FIRE else ROCK
+        return List(lines) { line ->
+            val light = 1f - 0.55f * line / lines
+            Color.rgb(
+                (Color.red(far) * light).toInt(), (Color.green(far) * light).toInt(), (Color.blue(far) * light).toInt(),
+            )
+        }
+    }
+
+    /** The wraiths are smaller when there are many, so all nine fit on one screen. */
+    private fun wraithDp() = when (shownPhones().size) {
+        0 -> 40
+        in 1..3 -> 104
+        in 4..6 -> 80
+        else -> 56
+    }
+
+    /** The ground starts above the hems, so the wraiths stand on it and do not float. */
+    private fun groundPx() = dp(SKY_GAP_DP) + dp(wraithDp()) * 0.80f
+
+    private fun hint(): View = RidgeRow(this, 1, false, 0, groundPx(), Color.TRANSPARENT, rocks().first()).apply {
+        val message = if (!Remote.advertising) {
             "The remote is not visible to other phones yet."
         } else {
             "Add a camera phone\n" +
@@ -249,44 +287,54 @@ class MainActivity : Activity(), Remote.View {
                 "2. Select \"${Remote.name ?: "this phone"}\" and accept the pair request.\n" +
                 "3. Open the camera app in video mode."
         }
+        setPadding(dp(20), groundPx().toInt() + dp(18), dp(20), dp(24))
+        addView(text(message, 16f, TEXT).apply { setLineSpacing(dp(5).toFloat(), 1f) })
+    }
 
-        list.removeAllViews()
-        all.forEachIndexed { index, phone ->
-            list.addView(row(phone, index), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
+    private fun ridge(phones: List<IndexedValue<Phone>>, line: Int, behind: Int, rock: Int): View {
+        val ridge = RidgeRow(this, phones.size, Remote.recording, line, groundPx(), behind, rock)
+        ridge.setPadding(dp(6), 0, dp(6), dp(8))
+        phones.forEachIndexed { cell, (index, phone) ->
+            ridge.addView(rider(phone, index) { ridge.flash(cell) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
+        return ridge
     }
 
     /** One camera phone as a ringwraith. Its place in the list gives it its title. */
-    private fun row(phone: Phone, index: Int): View {
-        val burning = phone.connected && Remote.recording
-        val row = FireRow(this, burning, index, dp(16).toFloat()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = shape(CARD, 16)
-            setPadding(dp(16), dp(14), dp(12), dp(14))
+    private fun rider(phone: Phone, index: Int, flash: () -> Unit): View {
+        val title = WRAITHS.getOrElse(index) { "Wraith ${index + 1}" }
+        val wraith = WraithView(this, Remote.recording)
+        val height = wraithDp()
+        val rider = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(4), dp(SKY_GAP_DP), dp(4), dp(6))
+            contentDescription = "${phone.name}, $title"
             // A tap sends one press to this phone only, as a test of its connection.
-            if (phone.connected && Remote.running) {
+            if (Remote.running) {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    (it as FireRow).flash()
+                    flash()
                     Remote.press(phone.id)
                 }
             }
         }
-        val wraith = WraithView(this, phone.connected, burning)
-        val title = WRAITHS.getOrElse(index) { "Wraith ${index + 1}" }
-        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        labels.addView(
-            // The text shrinks, so a long name fits next to the remove button.
-            titleLine(title, 18, if (phone.connected) GOLD else MUTED),
+        rider.addView(wraith, LinearLayout.LayoutParams(dp(height * 5 / 6), dp(height)).apply { bottomMargin = dp(6) })
+        // The name of the phone comes first, because it tells which phone to pick up.
+        rider.addView(
+            text(phone.name, 14f, TEXT, bold = true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            },
         )
-        labels.addView(text(phone.name, 12f, MUTED).apply { maxLines = 1 })
-        if (!phone.connected) labels.addView(text("Lost in shadow. No connection", 13f, RED_SOFT))
-        row.addView(wraith, LinearLayout.LayoutParams(dp(60), dp(72)).apply { marginEnd = dp(14) })
-        row.addView(labels, LinearLayout.LayoutParams(0, WRAP, 1f))
-        // A push to the side removes the phone. This works also without a connection.
-        row.setOnTouchListener(SwipeToRemove { confirmRemove(phone, title) })
-        return row
+        rider.addView(
+            titleLine(title, 14, GOLD).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(MATCH, dp(20)),
+        )
+        // A push to the side removes the phone.
+        rider.setOnTouchListener(SwipeToRemove { confirmRemove(phone, title) })
+        return rider
     }
 
     // A removed phone comes back only after a new pair procedure, so ask first.
@@ -336,24 +384,20 @@ class MainActivity : Activity(), Remote.View {
             setPadding(dp(18), dp(9), dp(18), dp(9))
         }
 
-    private fun shape(color: Int, radiusDp: Int): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radiusDp).toFloat()
-        }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
         const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
         const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
-        const val RING_DP = 204
-        const val CORE_DP = 132
 
-        val BACKGROUND = Color.rgb(0x0A, 0x1F, 0x15)
-        val CARD = Color.rgb(0x13, 0x30, 0x22)
+        /** Space above the head of a wraith. The flames use it. */
+        const val SKY_GAP_DP = 14
+
+        val SKY_GREEN = Color.rgb(0x7F, 0xB5, 0x92)
+        val SKY_ORANGE = Color.rgb(0xF0, 0x8A, 0x3C)
+        val ROCK = Color.rgb(0x1B, 0x1A, 0x18)
+        val ROCK_FIRE = Color.rgb(0x20, 0x0D, 0x09)
         val GOLD = Color.rgb(0xE6, 0xC3, 0x5C)
-        val GOLD_DIM = Color.rgb(0x9C, 0x84, 0x45)
 
         /**
          * Titles for the camera phones, in list sequence. There are nine ringwraiths.
@@ -362,7 +406,7 @@ class MainActivity : Activity(), Remote.View {
          */
         val WRAITHS = listOf(
             "The Witch-king",
-            "Khamul the Easterling",
+            "Khamul",
             "Dwar of Waw",
             "Indur Dawndeath",
             "Akhorahil the Blind",
@@ -374,10 +418,6 @@ class MainActivity : Activity(), Remote.View {
         val PROBLEM_CARD = Color.rgb(0x2B, 0x15, 0x17)
         val OUTLINE = Color.rgb(0x3A, 0x3A, 0x40)
         val TEXT = Color.rgb(0xF5, 0xF5, 0xF7)
-        val MUTED = Color.rgb(0x8E, 0x8E, 0x93)
-        val RED = Color.rgb(0xFF, 0x3B, 0x30)
         val RED_SOFT = Color.rgb(0xFF, 0x6B, 0x62)
-        val GREEN = Color.rgb(0x34, 0xC7, 0x59)
-        val AMBER = Color.rgb(0xFF, 0x9F, 0x0A)
     }
 }

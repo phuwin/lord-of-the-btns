@@ -5,9 +5,12 @@ One button to rule them all.
 Lord of the Buttons is an Android app that starts and stops video on many phones with one press.
 The app is for band sessions where many phones record the same take.
 
-<img src="docs/screenshot.png" alt="The app screen with the ring button and two camera phones in the Nazguls list" width="320">
+<img src="docs/screenshot.png" alt="Four camera phones are ready." width="280"> <img src="docs/screenshot-recording.png" alt="Four camera phones record." width="280">
 
-The screenshot shows the remote phone with two camera phones that have a connection.
+The first picture shows four camera phones that are ready.
+The second picture shows a take.
+Fire burns around the camera phones during a take.
+The app shows only the camera phones that have a connection.
 
 ## How it works
 
@@ -54,7 +57,7 @@ Do this procedure one time for each camera phone.
 3. Open the Bluetooth settings on the camera phone.
 4. Select the name of the remote phone in the list of devices.
 5. Accept the pair request on the two phones.
-6. Make sure that the camera phone shows in the Nazguls list of the app.
+6. Make sure that the camera phone shows on the ridge in the app.
 
 On an Android camera phone, open the camera settings and set the function of the volume key to video or shutter.
 
@@ -62,16 +65,16 @@ On an Android camera phone, open the camera settings and set the function of the
 
 1. Open the app on the remote phone.
 2. Open the camera app in video mode on each camera phone.
-3. Make sure that each camera phone shows in the Nazguls list with a connection.
+3. Make sure that the app shows each camera phone.
 4. Press the ring to start the video on all camera phones.
 5. Press the ring again to stop the video on all camera phones.
 
 Each camera phone saves its clip in its own gallery.
 
-To send a press to one camera phone only, tap its card in the list.
+To send a press to one camera phone only, tap its wraith on the ridge.
 Use this tap to test a connection, or to correct a camera phone that is out of step.
 
-To remove a camera phone from the list, push its card to the side and select Remove.
+To remove a camera phone from the app, push its wraith to the side and select Remove.
 To add this camera phone again, remove the remote phone in the Bluetooth settings of the camera phone.
 Then do the preparation procedure again.
 

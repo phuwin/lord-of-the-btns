@@ -8,33 +8,36 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.os.Build
+import android.os.SystemClock
 import android.view.View
 
 /**
  * A ringwraith: a black cloak with a pointed hood and no face. Cold light
- * falls on it from the top left. When [awake] is true, which shows that the
- * camera phone has a connection, embers burn inside the hood. Without a
- * connection the hood is empty and the cloak is darker.
+ * falls on it from the top left. Embers burn inside the hood.
+ *
+ * Android 13 and later show the cloth of [WraithCloak]. Older versions show a
+ * simple drawing.
  *
  * When [burning] is true, which shows that the phone records, the eyes and
- * the light on the cloak are brighter. The card around the wraith has the fire.
+ * the light on the cloak are brighter. The ridge behind the wraith has the fire.
  */
 class WraithView(
     context: Context,
-    private val awake: Boolean,
     private val burning: Boolean = false,
 ) : View(context) {
 
     private val cloakPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val foldDarkPaint = stroke(FOLD_DARK)
-    private val foldLightPaint = stroke(if (awake) FOLD_LIGHT else FOLD_LIGHT_ASLEEP)
+    private val foldLightPaint = stroke(FOLD_LIGHT)
     private val rimPaint = stroke(Color.WHITE)
     private val liningPaint = stroke(Color.WHITE)
     private val voidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = EYE }
 
+    private val cloth = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) WraithCloak() else null
     private val cloak = Path()
     private val rim = Path()
     private val opening = Path()
@@ -85,7 +88,7 @@ class WraithView(
 
         cloakPaint.shader = LinearGradient(
             0.1f * x, 0f, x, 0.7f * y,
-            if (awake) CLOAK_LIT else CLOAK_LIT_ASLEEP, CLOAK_DARK,
+            CLOAK_LIT, CLOAK_DARK,
             Shader.TileMode.CLAMP,
         )
         // The cloak fades to black at the hem.
@@ -95,7 +98,7 @@ class WraithView(
         rimPaint.strokeWidth = x * 0.022f
         rimPaint.shader = LinearGradient(
             0f, 0.8f * y, 0.54f * x, 0f,
-            intArrayOf(Color.TRANSPARENT, if (awake) RIM else RIM_ASLEEP, Color.TRANSPARENT),
+            intArrayOf(Color.TRANSPARENT, RIM, Color.TRANSPARENT),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP,
         )
@@ -127,6 +130,13 @@ class WraithView(
     override fun onDraw(canvas: Canvas) {
         val x = width.toFloat()
         val y = height.toFloat()
+        if (cloth != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // The place on the screen makes the cloth of each wraith move in its own way.
+            val seed = ((parent as? View)?.left ?: 0) * 0.013f + ((parent?.parent as? View)?.top ?: 0) * 0.007f
+            cloth.draw(canvas, x, y, SystemClock.uptimeMillis() / 1000f % 1000f, seed, burning)
+            postInvalidateOnAnimation()
+            return
+        }
         canvas.drawPath(cloak, cloakPaint)
         canvas.drawPath(foldsDark, foldDarkPaint)
         canvas.drawPath(foldsLight, foldLightPaint)
@@ -134,7 +144,6 @@ class WraithView(
         canvas.drawPath(rim, rimPaint)
         canvas.drawPath(opening, liningPaint)
         canvas.drawPath(opening, voidPaint)
-        if (!awake) return
         canvas.drawPath(opening, glowPaint)
         // Two narrow eyes that slant down to the middle.
         eye(canvas, 0.435f * x, 0.46f * y, x, 18f)
@@ -164,14 +173,11 @@ class WraithView(
 
     private companion object {
         val CLOAK_LIT = Color.rgb(0x3A, 0x3C, 0x48)
-        val CLOAK_LIT_ASLEEP = Color.rgb(0x24, 0x24, 0x2A)
         val CLOAK_DARK = Color.rgb(0x07, 0x07, 0x0A)
         val HEM_SHADE = Color.argb(200, 0, 0, 0)
         val FOLD_DARK = Color.argb(150, 0, 0, 0)
         val FOLD_LIGHT = Color.argb(70, 0x9A, 0xA4, 0xC0)
-        val FOLD_LIGHT_ASLEEP = Color.argb(30, 0x9A, 0xA4, 0xC0)
         val RIM = Color.argb(220, 0xA8, 0xB4, 0xD0)
-        val RIM_ASLEEP = Color.argb(90, 0xA8, 0xB4, 0xD0)
         val LINING_DARK = Color.rgb(0x0C, 0x0C, 0x10)
         val LINING_LIT = Color.rgb(0x34, 0x36, 0x42)
         val GLOW = Color.argb(110, 0xFF, 0x48, 0x10)

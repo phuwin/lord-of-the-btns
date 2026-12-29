@@ -1,6 +1,7 @@
 package com.onlycam.remote
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -20,7 +21,10 @@ import kotlin.random.Random
  * A round gold ring with the ring verse cut into it. The letters are dark when
  * stopped. While it records, the letters turn around the ring and glow like fire.
  */
-class RingView(context: Context, private val strokePx: Float) : View(context) {
+class RingView(context: Context) : View(context) {
+
+    /** Width of the gold band. It follows the size of the view. */
+    private var strokePx = 0f
 
     var recording = false
         set(value) {
@@ -30,18 +34,11 @@ class RingView(context: Context, private val strokePx: Float) : View(context) {
             invalidate()
         }
 
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = strokePx
-    }
-    private val bevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = strokePx
-    }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val scratchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = strokePx * 0.02f
         strokeCap = Paint.Cap.ROUND
     }
     private val lightScratches = Path()
@@ -49,9 +46,13 @@ class RingView(context: Context, private val strokePx: Float) : View(context) {
     private var glintRadius = 0f
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = resources.getFont(R.font.ringbearer)
-        textSize = strokePx * 0.56f
     }
     private val circle = Path()
+
+    // The glow of the letters is slow to draw, so each look is drawn one time and then only turned.
+    private var coldVerse: Bitmap? = null
+    private var hotVerse: Bitmap? = null
+    private val versePaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private var cx = 0f
     private var cy = 0f
@@ -65,6 +66,11 @@ class RingView(context: Context, private val strokePx: Float) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         cx = w / 2f
         cy = h / 2f
+        strokePx = min(w, h) * 0.118f
+        ringPaint.strokeWidth = strokePx
+        bevelPaint.strokeWidth = strokePx
+        scratchPaint.strokeWidth = strokePx * 0.02f
+        textPaint.textSize = strokePx * 0.56f
         radius = min(w, h) / 2f - strokePx / 2f
         ringPaint.shader = SweepGradient(cx, cy, GOLD, GOLD_STOPS)
 
@@ -101,6 +107,9 @@ class RingView(context: Context, private val strokePx: Float) : View(context) {
         textPaint.letterSpacing = 0f
         val spare = (2 * PI * radius).toFloat() - textPaint.measureText(VERSE)
         textPaint.letterSpacing = spare / (VERSE.length * textPaint.textSize)
+        if (w == 0 || h == 0) return
+        coldVerse = verse(hot = false)
+        hotVerse = verse(hot = true)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -118,31 +127,45 @@ class RingView(context: Context, private val strokePx: Float) : View(context) {
 
         canvas.save()
         canvas.rotate(angle, cx, cy)
-        scratchPaint.color = LIGHT_SCRATCH
-        canvas.drawPath(lightScratches, scratchPaint)
-        scratchPaint.color = DARK_SCRATCH
-        canvas.drawPath(darkScratches, scratchPaint)
-        val baseline = textPaint.textSize * 0.34f
-
-        // A pale copy just below the cold letters makes them look cut into the gold.
-        textPaint.clearShadowLayer()
-        textPaint.color = Color.argb((150 * (1f - heat)).toInt(), 0xFF, 0xF6, 0xC8)
-        canvas.drawTextOnPath(VERSE, circle, 0f, baseline + strokePx * 0.03f, textPaint)
-
-        textPaint.color = Color.rgb(
-            (0x4A + (0xFF - 0x4A) * heat).toInt(),
-            (0x2E + (0x4A - 0x2E) * heat).toInt(),
-            (0x00 + 0x10 * heat).toInt(),
-        )
-        textPaint.setShadowLayer(strokePx * 0.3f * heat, 0f, 0f, Color.argb((255 * heat).toInt(), 0xFF, 0x7A, 0x1A))
-        canvas.drawTextOnPath(VERSE, circle, 0f, baseline, textPaint)
+        versePaint.alpha = ((1f - heat) * 255).toInt()
+        coldVerse?.let { canvas.drawBitmap(it, 0f, 0f, versePaint) }
+        versePaint.alpha = (heat * 255).toInt()
+        hotVerse?.let { canvas.drawBitmap(it, 0f, 0f, versePaint) }
         canvas.restore()
 
         // Draw again only while the ring turns or changes its speed.
         if (recording || heat > 0.01f) postInvalidateOnAnimation()
     }
 
+    /** Draws the scratches and the verse, dark and cut into the gold, or with the glow of fire. */
+    private fun verse(hot: Boolean): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        scratchPaint.color = LIGHT_SCRATCH
+        canvas.drawPath(lightScratches, scratchPaint)
+        scratchPaint.color = DARK_SCRATCH
+        canvas.drawPath(darkScratches, scratchPaint)
+        val baseline = textPaint.textSize * 0.34f
+        if (hot) {
+            textPaint.color = HOT_LETTER
+            textPaint.setShadowLayer(strokePx * 0.3f, 0f, 0f, HOT_GLOW)
+        } else {
+            // A pale copy just below the letters makes them look cut into the gold.
+            textPaint.clearShadowLayer()
+            textPaint.color = PALE_LETTER
+            canvas.drawTextOnPath(VERSE, circle, 0f, baseline + strokePx * 0.03f, textPaint)
+            textPaint.color = COLD_LETTER
+        }
+        canvas.drawTextOnPath(VERSE, circle, 0f, baseline, textPaint)
+        return bitmap
+    }
+
     private companion object {
+        val COLD_LETTER = Color.rgb(0x4A, 0x2E, 0x00)
+        val PALE_LETTER = Color.argb(150, 0xFF, 0xF6, 0xC8)
+        val HOT_LETTER = Color.rgb(0xFF, 0x4A, 0x10)
+        val HOT_GLOW = Color.rgb(0xFF, 0x7A, 0x1A)
+
         /** Degrees for each second at full speed. */
         const val TURN_SPEED = 40f
 
