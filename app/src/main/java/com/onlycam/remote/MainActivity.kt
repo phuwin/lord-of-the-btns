@@ -150,7 +150,9 @@ class MainActivity : Activity(), Remote.View {
     private fun buildScreen(): View {
         // Header: the app name and one status line.
         val title = titleLine("Lord of the Buttons", 40, GOLD).apply { includeFontPadding = false }
-        status = text("", 17f, TEXT, bold = true).apply { gravity = Gravity.END }
+        status = carved("", 19f, TEXT).apply {
+            gravity = Gravity.END
+        }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(36))
@@ -322,11 +324,14 @@ class MainActivity : Activity(), Remote.View {
         rider.addView(wraith, LinearLayout.LayoutParams(dp(height * 5 / 6), dp(height)).apply { bottomMargin = dp(6) })
         // The name of the phone comes first, because it tells which phone to pick up.
         rider.addView(
-            text(phone.name, 14f, TEXT, bold = true).apply {
+            // Three phones on one ridge leave little space, so a long name shrinks before it is cut.
+            carved(phone.name, 16f, TEXT).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
             },
+            LinearLayout.LayoutParams(MATCH, dp(24)),
         )
         rider.addView(
             titleLine(title, 14, GOLD).apply { gravity = Gravity.CENTER },
@@ -371,6 +376,13 @@ class MainActivity : Activity(), Remote.View {
             typeface = resources.getFont(R.font.ringbearer)
             maxLines = 1
             setAutoSizeTextTypeUniformWithConfiguration(8, maxSp, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+
+    /** Text in the Caudex font. The shadow keeps it clear on the fog and the fire. */
+    private fun carved(value: String, sizeSp: Float, color: Int): TextView =
+        text(value, sizeSp, color).apply {
+            typeface = resources.getFont(R.font.caudex_bold)
+            setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
         }
 
     /** Small outlined button. */

@@ -95,13 +95,17 @@ Then do the preparation procedure again.
 The unit tests examine the report data and the logic of the phone list.
 The Bluetooth connection has no automatic test.
 
-## Font license
+## Font licenses
 
 The app uses the Ringbearer font by Pete Klassen.
 The license permits private use only.
 The license does not permit commercial use.
 The license permits distribution only with the full original archive.
 The folder `third_party/ringbearer` contains this archive.
+
+The app also uses the Caudex font by Hjort Nidudsson.
+The SIL Open Font License applies to this font.
+The folder `third_party/caudex` contains this license.
 
 ## Design documents
 
