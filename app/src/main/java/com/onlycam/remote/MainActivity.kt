@@ -149,15 +149,16 @@ class MainActivity : Activity(), Remote.View {
 
     private fun buildScreen(): View {
         // Header: the app name and one status line.
-        val title = titleLine("Lord of the Buttons", 40, GOLD).apply { includeFontPadding = false }
-        status = carved("", 19f, TEXT).apply {
+        val title = titleLine("Lord of the Btns", 40, GOLD).apply { includeFontPadding = false }
+        status = carved("", 15f, TEXT).apply {
+            includeFontPadding = false
             gravity = Gravity.END
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(36))
             addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
-            addView(status)
+            addView(status, LinearLayout.LayoutParams(MATCH, WRAP))
         }
 
         // Problem card: shows a start problem and one button that corrects it.
@@ -226,7 +227,7 @@ class MainActivity : Activity(), Remote.View {
 
         // The tagline takes the light of the sky. The warning is white, because the user must read it.
         val lost = Remote.phones.all().isNotEmpty() && ready == 0
-        status.text = if (lost) "No phone is connected" else "One button to rule them all"
+        status.text = if (lost) "No phone is connected" else "One btn to rule them all"
         status.setTextColor(if (lost) TEXT else if (recording) SKY_ORANGE else SKY_GREEN)
 
         recordButton.isEnabled = canPress
@@ -281,16 +282,22 @@ class MainActivity : Activity(), Remote.View {
     private fun groundPx() = dp(SKY_GAP_DP) + dp(wraithDp()) * 0.80f
 
     private fun hint(): View = RidgeRow(this, 1, false, 0, groundPx(), Color.TRANSPARENT, rocks().first()).apply {
-        val message = if (!Remote.advertising) {
-            "The remote is not visible to other phones yet."
+        val lines = if (!Remote.advertising) {
+            listOf("The remote is not visible to other phones yet.")
         } else {
-            "Add a camera phone\n" +
-                "1. On the camera phone, open the Bluetooth settings.\n" +
-                "2. Select \"${Remote.name ?: "this phone"}\" and accept the pair request.\n" +
-                "3. Open the camera app in video mode."
+            listOf(
+                "Add a camera phone",
+                "1. Open its bluetooth menu.",
+                "2. Pair with \"${Remote.name ?: "this phone"}\".",
+                "3. Open its camera in video mode.",
+            )
         }
         setPadding(dp(20), groundPx().toInt() + dp(18), dp(20), dp(24))
-        addView(text(message, 16f, TEXT).apply { setLineSpacing(dp(5).toFloat(), 1f) })
+        val steps = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        for (line in lines) {
+            steps.addView(carvedLine(line), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(5) })
+        }
+        addView(steps, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     private fun ridge(phones: List<IndexedValue<Phone>>, line: Int, behind: Int, rock: Int): View {
@@ -324,13 +331,7 @@ class MainActivity : Activity(), Remote.View {
         rider.addView(wraith, LinearLayout.LayoutParams(dp(height * 5 / 6), dp(height)).apply { bottomMargin = dp(6) })
         // The name of the phone comes first, because it tells which phone to pick up.
         rider.addView(
-            // Three phones on one ridge leave little space, so a long name shrinks before it is cut.
-            carved(phone.name, 16f, TEXT).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
-            },
+            carvedLine(phone.name).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(MATCH, dp(24)),
         )
         rider.addView(
@@ -383,6 +384,14 @@ class MainActivity : Activity(), Remote.View {
         text(value, sizeSp, color).apply {
             typeface = resources.getFont(R.font.caudex_bold)
             setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
+        }
+
+    /** One line of [carved] text. A long line shrinks before it is cut. */
+    private fun carvedLine(value: String): TextView =
+        carved(value, 16f, TEXT).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
         }
 
     /** Small outlined button. */

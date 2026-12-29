@@ -1,8 +1,8 @@
-# Lord of the Buttons
+# Lord of the Btns
 
-One button to rule them all.
+One btn to rule them all.
 
-Lord of the Buttons is an Android app that starts and stops video on many phones with one press.
+Lord of the Btns is an Android app that starts and stops video on many phones with one press.
 The app is for band sessions where many phones record the same take.
 
 <img src="docs/screenshot.png" alt="Four camera phones are ready." width="280"> <img src="docs/screenshot-recording.png" alt="Four camera phones record." width="280">
