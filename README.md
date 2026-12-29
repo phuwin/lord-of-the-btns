@@ -5,10 +5,10 @@ One btn to rule them all.
 Lord of the Btns is an Android app that starts and stops video on many phones with one press.
 The app is for band sessions where many phones record the same take.
 
-<img src="docs/screenshot.png" alt="Four camera phones are ready." width="280"> <img src="docs/screenshot-recording.png" alt="Four camera phones record." width="280">
+<img src="docs/demo.gif" alt="A press on the ring starts a take on four camera phones. A second press stops it." width="320">
 
-The first picture shows four camera phones that are ready.
-The second picture shows a take.
+The animation shows four camera phones.
+A press on the ring starts a take, and a second press stops it.
 Fire burns around the camera phones during a take.
 The app shows only the camera phones that have a connection.
 
